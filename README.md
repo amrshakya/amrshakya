@@ -1,12 +1,6 @@
 <div align="center">
 
-<img src="./assets/terminal.svg" width="880" alt="Amar Ratna Shakya: software engineer at BitFoundry Tech in Kathmandu, drummer after hours" />
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/amrshakya/amrshakya/main/assets/space-shooter.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/amrshakya/amrshakya/main/assets/snake.svg" />
-  <img width="880" alt="My GitHub contributions, played as a space-shooter game" src="https://raw.githubusercontent.com/amrshakya/amrshakya/main/assets/space-shooter.webp" />
-</picture>
+<img src="./assets/terminal.svg" width="880" alt="Amar Ratna Shakya: software engineer at BitFoundry Tech in Kathmandu, drummer after hours. Includes a space-shooter game played on my contribution graph." />
 
 <br /><br />
 
