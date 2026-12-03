@@ -30,7 +30,35 @@ INFO = [  # label, value ("{contrib}" is filled live)
 
 # ---- game tuning -----------------------------------------------------------
 SHOT_EVERY = 0.07   # seconds between shots
-REST = 2.5          # seconds the cleared board stays empty before restarting
+HOLD = 4.0          # seconds your name stays on screen before the game restarts
+BANNER = "AMAR SHAKYA"  # spelled out by the squares the ship leaves behind
+
+# 7-row pixel font for the banner ("#" = lit square)
+GLYPHS = {
+    "A": [".##.", "#..#", "#..#", "####", "#..#", "#..#", "#..#"],
+    "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+    "R": ["###.", "#..#", "#..#", "###.", "#.#.", "#..#", "#..#"],
+    "S": [".###", "#...", "#...", ".##.", "...#", "...#", "###."],
+    "H": ["#..#", "#..#", "#..#", "####", "#..#", "#..#", "#..#"],
+    "K": ["#..#", "#.#.", "##..", "#...", "##..", "#.#.", "#..#"],
+    "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+    " ": ["."] * 7,
+}
+
+
+def banner_mask(cols):
+    """Set of (week, day) squares that spell BANNER, centred in the grid."""
+    pieces = [GLYPHS[ch] for ch in BANNER.upper()]
+    width = sum(len(g[0]) for g in pieces) + len(pieces) - 1
+    start = max(0, (cols - width) // 2)
+    mask, x = set(), start
+    for g in pieces:
+        for r, row in enumerate(g):
+            for c, ch in enumerate(row):
+                if ch == "#":
+                    mask.add((x + c, r))
+        x += len(g[0]) + 1
+    return mask
 
 # ---- jewel palette ---------------------------------------------------------
 BG, BAR, LINE, PANEL = "#0a0e17", "#111827", "#263045", "#070a12"
@@ -107,15 +135,18 @@ def game(x0, y0, w, weeks):
         out.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{rnd.choice([0.6, 0.8, 1.1])}" '
                    f'fill="#ffffff" fill-opacity="{rnd.uniform(0.2, 0.7):.2f}"/>')
 
-    # targets: sweep column by column, bottom row first
+    # targets: every contribution square that is NOT part of the name,
+    # swept column by column, bottom row first
+    mask = banner_mask(len(weeks))
     targets = []
     for wi, wk in enumerate(weeks):
         for di in reversed(range(len(wk))):
-            if wk[di] > 0:
+            if wk[di] > 0 and (wi, di) not in mask:
                 targets.append((wi, di))
-    n = max(len(targets), 1)
-    T = n * SHOT_EVERY + REST + 1.0
     kill_at = {tg: 0.6 + i * SHOT_EVERY for i, tg in enumerate(targets)}
+    reveal = 0.6 + len(targets) * SHOT_EVERY + 0.4      # name starts lighting up
+    wipe = 0.02                                          # per-column delay of the reveal
+    T = reveal + len(weeks) * wipe + HOLD + 0.8
     D = f'dur="{num(T)}s" repeatCount="indefinite"'
 
     def kt(t):
@@ -125,8 +156,13 @@ def game(x0, y0, w, weeks):
     for wi, wk in enumerate(weeks):
         for di, cnt in enumerate(wk):
             cx, cy = gx + wi * pitch, gy + di * pitch
-            if cnt == 0:
-                out.append(f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{HEAT[0]}"/>')
+            if cnt == 0 or (wi, di) in mask:
+                # empty or name squares are never shot; empty ones dim during the reveal
+                fill = HEAT[0] if cnt == 0 else HEAT[min(4, 1 + int(3 * cnt / mx))]
+                out.append(
+                    f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{fill}">'
+                    f'<animate attributeName="opacity" {D} values="1;1;0.35;0.35;1" '
+                    f'keyTimes="0;{kt(reveal)};{kt(reveal + 0.5)};{kt(T - 0.4)};1"/></rect>')
                 continue
             lvl = min(4, 1 + int(3 * cnt / mx))
             t = kill_at[(wi, di)]
@@ -140,6 +176,16 @@ def game(x0, y0, w, weeks):
                 f'<animate attributeName="r" {D} values="0;0;9;9" keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/>'
                 f'<animate attributeName="opacity" {D} values="0;1;0;0" '
                 f'keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/></circle>')
+
+    # the name lights up, wiping left to right, then holds
+    for (wi, di) in sorted(mask):
+        cx, cy = gx + wi * pitch, gy + di * pitch
+        t0 = reveal + wi * wipe
+        out.append(
+            f'<rect x="{cx - 1:.1f}" y="{cy - 1}" width="{cell + 2}" height="{cell + 2}" rx="3" fill="{EMERALD}" '
+            f'opacity="0" filter="url(#namegl)">'
+            f'<animate attributeName="opacity" {D} values="0;0;1;1;0;0" '
+            f'keyTimes="0;{kt(t0)};{kt(t0 + 0.25)};{kt(T - 0.8)};{kt(T - 0.4)};1"/></rect>')
 
     # one bullet per shot
     for (wi, di) in targets:
@@ -222,7 +268,10 @@ def build(d):
         f'<defs><radialGradient id="glow" cx="85%" cy="0%" r="70%"><stop offset="0" stop-color="{AMETHYST}" '
         f'stop-opacity="0.16"/><stop offset="1" stop-color="{AMETHYST}" stop-opacity="0"/></radialGradient>'
         f'<radialGradient id="glow2" cx="0%" cy="100%" r="60%"><stop offset="0" stop-color="{EMERALD}" '
-        f'stop-opacity="0.10"/><stop offset="1" stop-color="{EMERALD}" stop-opacity="0"/></radialGradient></defs>',
+        f'stop-opacity="0.10"/><stop offset="1" stop-color="{EMERALD}" stop-opacity="0"/></radialGradient>'
+        f'<filter id="namegl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceGraphic" '
+        f'stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>'
+        f'</filter></defs>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="{BG}" stroke="{LINE}"/>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="url(#glow)"/>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="url(#glow2)"/>',
