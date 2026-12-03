@@ -1,4 +1,4 @@
-name: Update profile card and contribution game
+name: Update terminal profile card
 
 on:
   schedule:
@@ -21,32 +21,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Terminal card
+      - name: Build terminal card with contribution game
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.repository_owner }}
           CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
         run: python scripts/generate.py
 
-      - name: Contribution space shooter (dark mode)
-        uses: czl9707/gh-space-shooter@v2
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          output-path: assets/space-shooter.webp
-          strategy: random
-          fps: 25          # lower = smaller file, faster profile load
-          no-amend: true   # keep a normal commit history
-
-      - name: Contribution snake (light mode)
-        uses: Platane/snk/svg-only@v3
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: assets/snake.svg
-
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets
-          git diff --cached --quiet || git commit -m "chore: refresh profile card and contribution game"
+          git diff --cached --quiet || git commit -m "chore: refresh terminal profile card"
           git push
