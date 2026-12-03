@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="64" viewBox="0 0 880 64" role="img" aria-label="terminal prompt">
+<defs><radialGradient id="glow2" cx="0%" cy="100%" r="80%"><stop offset="0" stop-color="#34d399" stop-opacity="0.10"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient></defs>
+<path d="M0.5 0 V51.5 a12 12 0 0 0 12 12 H867.5 a12 12 0 0 0 12 -12 V0 Z" fill="#0a0e17"/>
+<path d="M0.5 0 V51.5 a12 12 0 0 0 12 12 H867.5 a12 12 0 0 0 12 -12 V0 Z" fill="url(#glow2)"/>
+<path d="M0.5 0 V51.5 a12 12 0 0 0 12 12 H867.5 a12 12 0 0 0 12 -12 V0" fill="none" stroke="#263045"/>
+<text x="32" y="38" font-size="15" font-family="'JetBrains Mono','SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace" xml:space="preserve"><tspan fill="#34d399">~</tspan><tspan fill="#8b93a7"> $ </tspan><tspan fill="#d6deeb"></tspan></text>
+<rect x="72" y="24" width="9" height="18" fill="#34d399"><animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1s" repeatCount="indefinite"/></rect>
+</svg>
