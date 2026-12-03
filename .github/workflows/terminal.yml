@@ -35,7 +35,7 @@ jobs:
           output-path: assets/space-shooter.webp
           strategy: random
           fps: 25          # lower = smaller file, faster profile load
-          no-commit: true  # committed together with the rest below
+          no-amend: true   # keep a normal commit history
 
       - name: Contribution snake (light mode)
         uses: Platane/snk/svg-only@v3
