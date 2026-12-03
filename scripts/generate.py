@@ -29,9 +29,9 @@ INFO = [  # label, value ("{contrib}" is filled live)
 ]
 
 # ---- game tuning -----------------------------------------------------------
-SHOT_EVERY = 0.07   # seconds between shots
-HOLD = 4.0          # seconds your name stays on screen before the game restarts
-BANNER = "AMAR SHAKYA"  # spelled out by the squares the ship leaves behind
+SHOT_EVERY = 0.05   # seconds between shots
+HOLD = 4.0          # seconds the leftover boxes (your name) stay before the game restarts
+BANNER = "AMAR SHAKYA"  # the boxes the ship leaves standing spell this
 
 # 7-row pixel font for the banner ("#" = lit square)
 GLYPHS = {
@@ -46,11 +46,15 @@ GLYPHS = {
 }
 
 
-def banner_mask(cols):
-    """Set of (week, day) squares that spell BANNER, centred in the grid."""
+def banner_mask(weeks):
+    """Set of (week, day) boxes that spell BANNER, centred on full weeks."""
+    cols = len(weeks)
     pieces = [GLYPHS[ch] for ch in BANNER.upper()]
     width = sum(len(g[0]) for g in pieces) + len(pieces) - 1
-    start = max(0, (cols - width) // 2)
+    centre = max(0, (cols - width) // 2)
+    starts = sorted(range(max(1, cols - width + 1)), key=lambda st: abs(st - centre))
+    full = [st for st in starts if all(len(weeks[c]) == 7 for c in range(st, min(cols, st + width)))]
+    start = (full or starts)[0]
     mask, x = set(), start
     for g in pieces:
         for r, row in enumerate(g):
@@ -66,7 +70,7 @@ TEXT, MUTED, BRIGHT = "#d6deeb", "#8b93a7", "#f8fafc"
 EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ = (
     "#34d399", "#2dd4bf", "#60a5fa", "#a78bfa", "#f472b6", "#fbbf24")
 GEMS = [EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ]
-HEAT = ["#141a2b", "#1e3a5f", "#2563eb", "#7c3aed", "#34d399"]
+HEAT = ["#222c44", "#1e3a5f", "#2563eb", "#7c3aed", "#34d399"]
 FONT = "'JetBrains Mono','SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace"
 SANS = "Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
 
@@ -135,57 +139,36 @@ def game(x0, y0, w, weeks):
         out.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{rnd.choice([0.6, 0.8, 1.1])}" '
                    f'fill="#ffffff" fill-opacity="{rnd.uniform(0.2, 0.7):.2f}"/>')
 
-    # targets: every contribution square that is NOT part of the name,
-    # swept column by column, bottom row first
-    mask = banner_mask(len(weeks))
-    targets = []
-    for wi, wk in enumerate(weeks):
-        for di in reversed(range(len(wk))):
-            if wk[di] > 0 and (wi, di) not in mask:
-                targets.append((wi, di))
+    # targets: every box that is NOT part of the name (empty days too),
+    # swept column by column, bottom row first. What's left standing spells BANNER.
+    mask = banner_mask(weeks)
+    targets = [(wi, di) for wi, wk in enumerate(weeks)
+               for di in reversed(range(len(wk))) if (wi, di) not in mask]
     kill_at = {tg: 0.6 + i * SHOT_EVERY for i, tg in enumerate(targets)}
-    reveal = 0.6 + len(targets) * SHOT_EVERY + 0.4      # name starts lighting up
-    wipe = 0.02                                          # per-column delay of the reveal
-    T = reveal + len(weeks) * wipe + HOLD + 0.8
+    T = 0.6 + len(targets) * SHOT_EVERY + 0.4 + HOLD + 0.8
     D = f'dur="{num(T)}s" repeatCount="indefinite"'
 
     def kt(t):
         return num(min(max(t / T, 0), 1))
 
-    # cells (+ a small burst where each one is hit)
     for wi, wk in enumerate(weeks):
         for di, cnt in enumerate(wk):
             cx, cy = gx + wi * pitch, gy + di * pitch
-            if cnt == 0 or (wi, di) in mask:
-                # empty or name squares are never shot; empty ones dim during the reveal
-                fill = HEAT[0] if cnt == 0 else HEAT[min(4, 1 + int(3 * cnt / mx))]
-                out.append(
-                    f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{fill}">'
-                    f'<animate attributeName="opacity" {D} values="1;1;0.35;0.35;1" '
-                    f'keyTimes="0;{kt(reveal)};{kt(reveal + 0.5)};{kt(T - 0.4)};1"/></rect>')
+            fill = HEAT[0] if cnt == 0 else HEAT[min(4, 1 + int(3 * cnt / mx))]
+            if (wi, di) in mask:  # left standing, never touched
+                out.append(f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{fill}"/>')
                 continue
-            lvl = min(4, 1 + int(3 * cnt / mx))
             t = kill_at[(wi, di)]
             out.append(
-                f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{HEAT[lvl]}">'
+                f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{fill}">'
                 f'<animate attributeName="opacity" {D} values="1;1;0;0;1" '
                 f'keyTimes="0;{kt(t)};{kt(t + 0.04)};{kt(T - 0.4)};1"/></rect>')
             out.append(
                 f'<circle cx="{cx + cell / 2:.1f}" cy="{cy + cell / 2}" r="0" fill="none" stroke="{TOPAZ}" '
                 f'stroke-width="1.5" opacity="0">'
-                f'<animate attributeName="r" {D} values="0;0;9;9" keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/>'
+                f'<animate attributeName="r" {D} values="0;0;8;8" keyTimes="0;{kt(t)};{kt(t + 0.2)};1"/>'
                 f'<animate attributeName="opacity" {D} values="0;1;0;0" '
-                f'keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/></circle>')
-
-    # the name lights up, wiping left to right, then holds
-    for (wi, di) in sorted(mask):
-        cx, cy = gx + wi * pitch, gy + di * pitch
-        t0 = reveal + wi * wipe
-        out.append(
-            f'<rect x="{cx - 1:.1f}" y="{cy - 1}" width="{cell + 2}" height="{cell + 2}" rx="3" fill="{EMERALD}" '
-            f'opacity="0" filter="url(#namegl)">'
-            f'<animate attributeName="opacity" {D} values="0;0;1;1;0;0" '
-            f'keyTimes="0;{kt(t0)};{kt(t0 + 0.25)};{kt(T - 0.8)};{kt(T - 0.4)};1"/></rect>')
+                f'keyTimes="0;{kt(t)};{kt(t + 0.2)};1"/></circle>')
 
     # one bullet per shot
     for (wi, di) in targets:
@@ -269,9 +252,7 @@ def build(d):
         f'stop-opacity="0.16"/><stop offset="1" stop-color="{AMETHYST}" stop-opacity="0"/></radialGradient>'
         f'<radialGradient id="glow2" cx="0%" cy="100%" r="60%"><stop offset="0" stop-color="{EMERALD}" '
         f'stop-opacity="0.10"/><stop offset="1" stop-color="{EMERALD}" stop-opacity="0"/></radialGradient>'
-        f'<filter id="namegl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceGraphic" '
-        f'stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>'
-        f'</filter></defs>',
+        f'</defs>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="{BG}" stroke="{LINE}"/>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="url(#glow)"/>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="12" fill="url(#glow2)"/>',
