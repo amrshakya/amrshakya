@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Build assets/terminal.svg: the terminal-style profile card.
+"""Build assets/terminal.svg: one terminal window with a space-shooter game,
+played on your real contribution graph, running inside it.
 
-Runs in GitHub Actions (daily) with GITHUB_TOKEN to pull live numbers:
-yearly contribution total. Without a token it falls back to the defaults below.
+Runs in GitHub Actions (daily) with GITHUB_TOKEN to pull the contribution
+calendar. Without a token it falls back to a sample graph.
 The contact button text comes from the CONTACT_EMAIL environment variable
-(set it as a repository variable in GitHub; see the README notes).
+(set it as a repository variable in GitHub).
 """
-import json, os, pathlib, urllib.request
+import json, os, pathlib, random, urllib.request
 from xml.sax.saxutils import escape
 
 USER = os.environ.get("GH_USER", "amrshakya")
@@ -27,12 +28,17 @@ INFO = [  # label, value ("{contrib}" is filled live)
     ("side quest", "drums"),
 ]
 
+# ---- game tuning -----------------------------------------------------------
+SHOT_EVERY = 0.07   # seconds between shots
+REST = 2.5          # seconds the cleared board stays empty before restarting
+
 # ---- jewel palette ---------------------------------------------------------
 BG, BAR, LINE, PANEL = "#0a0e17", "#111827", "#263045", "#070a12"
 TEXT, MUTED, BRIGHT = "#d6deeb", "#8b93a7", "#f8fafc"
 EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ = (
     "#34d399", "#2dd4bf", "#60a5fa", "#a78bfa", "#f472b6", "#fbbf24")
-GEMS = [EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ, EMERALD]
+GEMS = [EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ]
+HEAT = ["#141a2b", "#1e3a5f", "#2563eb", "#7c3aed", "#34d399"]
 FONT = "'JetBrains Mono','SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace"
 SANS = "Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
 
@@ -46,17 +52,20 @@ def api(url, body=None):
 
 
 def live_data():
-    data = {"repos": 9, "contrib": 2646}
-    if not TOKEN:
-        return data
-    try:
-        q = """query($u:String!){user(login:$u){contributionsCollection{contributionCalendar{
-              totalContributions}}}}"""
-        cal = api("https://api.github.com/graphql", {"query": q, "variables": {"u": USER}})
-        cal = cal["data"]["user"]["contributionsCollection"]["contributionCalendar"]
-        data["contrib"] = cal["totalContributions"]
-    except Exception as e:  # keep the default look rather than failing the build
-        print("live data failed, using defaults:", e)
+    data = {"contrib": 2646, "weeks": None}
+    if TOKEN:
+        try:
+            q = """query($u:String!){user(login:$u){contributionsCollection{contributionCalendar{
+                  totalContributions weeks{contributionDays{contributionCount}}}}}}"""
+            cal = api("https://api.github.com/graphql", {"query": q, "variables": {"u": USER}})
+            cal = cal["data"]["user"]["contributionsCollection"]["contributionCalendar"]
+            data["contrib"] = cal["totalContributions"]
+            data["weeks"] = [[d["contributionCount"] for d in w["contributionDays"]] for w in cal["weeks"]]
+        except Exception as e:  # keep the default look rather than failing the build
+            print("live data failed, using sample graph:", e)
+    if not data["weeks"]:
+        rnd = random.Random(7)
+        data["weeks"] = [[rnd.choice([0, 0, 0, 1, 2, 3, 5, 8, 13]) for _ in range(7)] for _ in range(53)]
     return data
 
 
@@ -74,26 +83,111 @@ def prompt(x, y, cmd, full=False):
             f'<tspan fill="{TEXT}">{escape(cmd)}</tspan></text>')
 
 
+def num(x):
+    return f"{x:.4f}".rstrip("0").rstrip(".")
+
+
+def game(x0, y0, w, weeks):
+    """Space shooter on the contribution grid. Every animation shares one
+    duration T and repeats forever, so the whole game loops in sync."""
+    weeks = weeks[-53:]
+    mx = max([c for wk in weeks for c in wk] + [1])
+    cell, gap = 11, 3
+    pitch = cell + gap
+    gw = len(weeks) * pitch - gap
+    gx = x0 + (w - gw) / 2
+    gy = y0 + 22
+    ship_y = gy + 7 * pitch + 46
+    out = []
+
+    # starfield
+    rnd = random.Random(42)
+    for _ in range(70):
+        sx, sy = x0 + rnd.random() * w, y0 + 6 + rnd.random() * (ship_y - y0 + 10)
+        out.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{rnd.choice([0.6, 0.8, 1.1])}" '
+                   f'fill="#ffffff" fill-opacity="{rnd.uniform(0.2, 0.7):.2f}"/>')
+
+    # targets: sweep column by column, bottom row first
+    targets = []
+    for wi, wk in enumerate(weeks):
+        for di in reversed(range(len(wk))):
+            if wk[di] > 0:
+                targets.append((wi, di))
+    n = max(len(targets), 1)
+    T = n * SHOT_EVERY + REST + 1.0
+    kill_at = {tg: 0.6 + i * SHOT_EVERY for i, tg in enumerate(targets)}
+    D = f'dur="{num(T)}s" repeatCount="indefinite"'
+
+    def kt(t):
+        return num(min(max(t / T, 0), 1))
+
+    # cells (+ a small burst where each one is hit)
+    for wi, wk in enumerate(weeks):
+        for di, cnt in enumerate(wk):
+            cx, cy = gx + wi * pitch, gy + di * pitch
+            if cnt == 0:
+                out.append(f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{HEAT[0]}"/>')
+                continue
+            lvl = min(4, 1 + int(3 * cnt / mx))
+            t = kill_at[(wi, di)]
+            out.append(
+                f'<rect x="{cx:.1f}" y="{cy}" width="{cell}" height="{cell}" rx="2" fill="{HEAT[lvl]}">'
+                f'<animate attributeName="opacity" {D} values="1;1;0;0;1" '
+                f'keyTimes="0;{kt(t)};{kt(t + 0.04)};{kt(T - 0.4)};1"/></rect>')
+            out.append(
+                f'<circle cx="{cx + cell / 2:.1f}" cy="{cy + cell / 2}" r="0" fill="none" stroke="{TOPAZ}" '
+                f'stroke-width="1.5" opacity="0">'
+                f'<animate attributeName="r" {D} values="0;0;9;9" keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/>'
+                f'<animate attributeName="opacity" {D} values="0;1;0;0" '
+                f'keyTimes="0;{kt(t)};{kt(t + 0.25)};1"/></circle>')
+
+    # one bullet per shot
+    for (wi, di) in targets:
+        t = kill_at[(wi, di)]
+        bx = gx + wi * pitch + cell / 2
+        ty = gy + di * pitch + cell
+        out.append(
+            f'<rect x="{bx - 1:.1f}" y="{ship_y - 14}" width="2" height="7" rx="1" fill="{EMERALD}" opacity="0">'
+            f'<animate attributeName="y" {D} values="{ship_y - 14};{ship_y - 14};{ty};{ty}" '
+            f'keyTimes="0;{kt(t - 0.12)};{kt(t)};1"/>'
+            f'<animate attributeName="opacity" {D} values="0;1;0" '
+            f'keyTimes="0;{kt(t - 0.12)};{kt(t)}" calcMode="discrete"/></rect>')
+
+    # ship follows the sweep
+    xs, ks = [gx + cell / 2], ["0"]
+    for (wi, di) in targets:
+        x = gx + wi * pitch + cell / 2
+        if x != xs[-1]:
+            xs.append(x)
+            ks.append(kt(kill_at[(wi, di)] - 0.1))
+    xs += [xs[-1], gx + cell / 2]
+    ks += [kt(T - 0.6), "1"]
+    out.append(
+        f'<g><animateTransform attributeName="transform" type="translate" {D} '
+        f'values="{";".join(f"{x:.1f} 0" for x in xs)}" keyTimes="{";".join(ks)}"/>'
+        f'<path d="M0 {ship_y - 9} L7 {ship_y + 6} L0 {ship_y + 2} L-7 {ship_y + 6} Z" fill="{SAPPHIRE}"/>'
+        f'<rect x="-1.5" y="{ship_y + 6}" width="3" height="4" fill="{TOPAZ}">'
+        f'<animate attributeName="height" values="2;6;2" dur="0.3s" repeatCount="indefinite"/></rect></g>')
+    return out, ship_y + 22
+
+
 def build(d):
     W, P = 880, 32
     out = []
     y = 36 + 40
     # neofetch
     out.append(prompt(P, y, "neofetch", full=True))
-    y += 22
-    ix = P
-    iy = y + 18
-    out.append(text(ix, iy, NAME, BRIGHT, 22, 700))
-    out.append(f'<rect x="{ix}" y="{iy + 14}" width="{W - ix - P}" height="1" fill="{LINE}"/>')
+    iy = y + 40
+    out.append(text(P, iy, NAME, BRIGHT, 22, 700))
+    out.append(f'<rect x="{P}" y="{iy + 14}" width="{W - 2 * P}" height="1" fill="{LINE}"/>')
     iy += 44
     for i, (k, v) in enumerate(INFO):
-        v = v.format(repos=d["repos"], contrib=f'{d["contrib"]:,}')
-        out.append(text(ix, iy, k, GEMS[i]))
-        out.append(text(ix + 150, iy, v))
+        out.append(text(P, iy, k, GEMS[i % len(GEMS)]))
+        out.append(text(P + 150, iy, v.format(contrib=f'{d["contrib"]:,}')))
         iy += 25
-    for i, c in enumerate([EMERALD, TEAL, SAPPHIRE, AMETHYST, ROSE, TOPAZ]):
-        out.append(f'<rect x="{ix + i * 32}" y="{iy - 4}" width="26" height="14" fill="{c}"/>')
-    y = iy + 10 + 40
+    for i, c in enumerate(GEMS):
+        out.append(f'<rect x="{P + i * 32}" y="{iy - 4}" width="26" height="14" fill="{c}"/>')
+    y = iy + 50
 
     # about
     out.append(prompt(P, y, "cat about.txt"))
@@ -105,20 +199,26 @@ def build(d):
     out.append(text(f"{P + w_about + 26:.0f}", y, "online", EMERALD, 14))
     y += 44
 
-    # hand-off to the game image that sits right under this card
+    # game, inside the window, right under the command
     out.append(prompt(P, y, "git log --graph --all"))
-    y += 28
-    out.append(text(P, y, "launching contribution invaders ↓", MUTED, 14))
-    y += 36
+    y += 16
+    top = y
+    g, y_end = game(P, top, W - 2 * P, d["weeks"])
+    out.append(f'<clipPath id="arena"><rect x="{P}" y="{top}" width="{W - 2 * P}" height="{y_end - top}" rx="8"/></clipPath>')
+    out.append(f'<rect x="{P}" y="{top}" width="{W - 2 * P}" height="{y_end - top}" rx="8" fill="{PANEL}" stroke="{LINE}"/>')
+    out.append('<g clip-path="url(#arena)">\n' + "\n".join(g) + "\n</g>")
+    y = y_end + 40
+
+    # cursor
     out.append(prompt(P, y, ""))
     out.append(f'<rect x="{P + 40}" y="{y - 14}" width="9" height="18" fill="{EMERALD}">'
                f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1s" '
                f'repeatCount="indefinite"/></rect>')
-    H = y + 32
+    H = y + 30
 
     head = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" '
-        f'aria-label="{escape(NAME)}: terminal profile">',
+        f'aria-label="{escape(NAME)}: terminal profile with a space-shooter game played on my contribution graph">',
         f'<defs><radialGradient id="glow" cx="85%" cy="0%" r="70%"><stop offset="0" stop-color="{AMETHYST}" '
         f'stop-opacity="0.16"/><stop offset="1" stop-color="{AMETHYST}" stop-opacity="0"/></radialGradient>'
         f'<radialGradient id="glow2" cx="0%" cy="100%" r="60%"><stop offset="0" stop-color="{EMERALD}" '
