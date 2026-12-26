@@ -698,6 +698,7 @@
 <rect x="798.5" y="514" width="11" height="11" rx="2" fill="#1e3a5f"/>
 <rect x="798.5" y="528" width="11" height="11" rx="2" fill="#1e3a5f"/>
 <rect x="798.5" y="542" width="11" height="11" rx="2" fill="#1e3a5f"/>
+<rect x="798.5" y="556" width="11" height="11" rx="2" fill="#222c44"/>
 <rect x="75.0" y="602" width="2" height="7" rx="1" fill="#34d399" opacity="0"><animate attributeName="y" dur="16.9s" repeatCount="indefinite" values="602;602;483;483" keyTimes="0;0.0284;0.0355;1"/><animate attributeName="opacity" dur="16.9s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.0284;0.0355" calcMode="discrete"/></rect>
 <rect x="89.0" y="602" width="2" height="7" rx="1" fill="#34d399" opacity="0"><animate attributeName="y" dur="16.9s" repeatCount="indefinite" values="602;602;567;567" keyTimes="0;0.0314;0.0385;1"/><animate attributeName="opacity" dur="16.9s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.0314;0.0385" calcMode="discrete"/></rect>
 <rect x="89.0" y="602" width="2" height="7" rx="1" fill="#34d399" opacity="0"><animate attributeName="y" dur="16.9s" repeatCount="indefinite" values="602;602;553;553" keyTimes="0;0.0343;0.0414;1"/><animate attributeName="opacity" dur="16.9s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.0343;0.0414" calcMode="discrete"/></rect>
